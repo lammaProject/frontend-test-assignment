@@ -1,0 +1,13 @@
+.card {
+  margin-bottom: 12px;
+}
+
+.idText {
+  font-size: 12px;
+}
+
+.destinationText {
+  font-size: 12px;
+  max-width: 240px;
+  display: inline-block;
+}

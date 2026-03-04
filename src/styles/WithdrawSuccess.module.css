@@ -1,0 +1,28 @@
+.result {
+  padding: 24px 0;
+}
+
+.descriptions {
+  margin-bottom: 16px;
+}
+
+.idText {
+  font-size: 12px;
+}
+
+.destinationText {
+  font-size: 12px;
+  max-width: 240px;
+  display: inline-block;
+}
+
+.pollHint {
+  display: block;
+  text-align: center;
+  font-size: 12px;
+  margin-bottom: 16px;
+}
+
+.successIcon {
+  color: #52c41a;
+}

@@ -1,0 +1,24 @@
+.card {
+  width: 380px;
+}
+
+.metamaskBtn {
+  margin-top: 24px;
+}
+
+.metamaskIcon {
+  vertical-align: middle;
+}
+
+.alert {
+  margin-top: 12px;
+}
+
+.submitItem {
+  margin-bottom: 0;
+}
+
+.footer {
+  margin-top: 16px;
+  text-align: center;
+}

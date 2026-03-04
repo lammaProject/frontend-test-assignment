@@ -1,36 +1,143 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Crypto Withdrawal Portal
 
-## Getting Started
+## Запуск проекта
 
-First, run the development server:
+### Требования
+
+- Node.js 18+
+- npm
+
+### Установка зависимостей
+
+```bash
+npm install
+```
+
+### Настройка переменных окружения
+
+```bash
+cp .env.example .env
+```
+
+В `.env` должны быть:
+
+```env
+DATABASE_URL="file:./prisma/dev.db"
+AUTH_SECRET="your-secret-here"   # генерируется через: openssl rand -base64 32
+```
+
+### Миграция базы данных
+
+```bash
+npx prisma migrate dev
+```
+
+### Запуск dev-сервера
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Открыть [http://localhost:3000](http://localhost:3000) — неавторизованные пользователи редиректятся на `/login`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Сборка для продакшена
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run build
+npm start
+```
 
-## Learn More
+---
 
-To learn more about Next.js, take a look at the following resources:
+## Тесты
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### Unit-тесты (Jest)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+npm test
+```
 
-## Deploy on Vercel
+Покрывают `createWithdrawal` из `src/lib/api.ts`:
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- happy path — успешный ответ
+- ошибка API — 409 бросает `ApiError` с сообщением сервера
+- защита от двойного submit — `fetch` вызывается ровно один раз за вызов
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### E2E-тесты (Playwright)
+
+```bash
+npm run test:e2e
+```
+
+Сервер поднимается автоматически. Покрывают форму вывода средств в браузере:
+
+- happy path submit
+- отображение ошибки API
+- кнопка задизейблена во время запроса
+
+---
+
+## Стек и архитектурные решения
+
+### Next.js 14 (App Router)
+
+Server Components используются для получения курсов валют (`fetchRates`) на странице `/withdraw` — данные приходят
+готовыми без клиентского waterfall-запроса.
+
+### Аутентификация — NextAuth v5
+
+Поддерживает два провайдера:
+
+- **Email/Password** — через `bcrypt`
+- **MetaMask (SIWE)** — Sign-In with Ethereum, подпись сообщения через `wagmi`
+
+Сессия хранится в зашифрованном JWT-куке (HttpOnly), токен недоступен из JavaScript.
+
+### UI — Ant Design 6
+
+Все компоненты формы, лейаут, уведомления — через Ant Design. Кастомные стили минимальны и вынесены в CSS Modules (
+`src/styles/`).
+
+### Серверная база данных — Prisma + SQLite
+
+Заявки на вывод средств хранятся в SQLite через Prisma. В продакшене замена на PostgreSQL — смена одной строки в
+`DATABASE_URL`.
+
+### Оптимизация — React Compiler
+
+Ручная мемоизация (`React.memo`, `useCallback`, `useMemo`) не применялась — этим занимается **React Compiler** (
+`babel-plugin-react-compiler`), который автоматически оптимизирует ре-рендеры на этапе сборки.
+
+### Почему Zustand не нужен
+
+Фактически он избыточен при данной архитектуре:
+
+- Состояние формы полностью управляется через `antd Form` — локальный стейт компонента
+- Серверный стейт (список заявок, статус) управляется **React Query** (`useQuery`, `useMutation`) — он обеспечивает
+  кэширование, дедупликацию запросов и инвалидацию
+- Между страницами нет глобального UI-стейта который нужно шарить
+
+Zustand оправдан когда несколько несвязанных компонентов должны читать и изменять одно глобальное состояние. Здесь этого
+нет — форма изолирована, данные с сервера живут в React Query.
+
+### Idempotency
+
+Каждый POST `/api/withdrawals` отправляет заголовок `Idempotency-Key` (UUID v4). Сервер проверяет ключ на уникальность —
+повторный запрос с тем же ключом вернёт 409 вместо создания дублирующей заявки. Это защищает от двойного списания при
+сетевых сбоях и повторных запросах.
+
+### Поллинг статуса
+
+`WithdrawResponseCard` опрашивает `GET /api/withdrawals/:id` каждые 10 секунд пока статус `pending` или `processing`.
+При получении `completed` или `failed` поллинг останавливается. Обновление идёт через `queryClient.setQueryData` —
+список перерисовывается без полного рефетча. Да тут лучше бы было websocket сделать, я и так слишком много уже делаю,
+сорри
+
+### API Routes
+
+| Метод  | Путь                   | Описание                   |
+|--------|------------------------|----------------------------|
+| `POST` | `/api/withdrawals`     | Создать заявку             |
+| `GET`  | `/api/withdrawals`     | Список заявок пользователя |
+| `GET`  | `/api/withdrawals/:id` | Статус конкретной заявки   |
+| `POST` | `/api/auth/register`   | Регистрация                |

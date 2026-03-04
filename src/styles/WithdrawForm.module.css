@@ -1,0 +1,6 @@
+.flex_item {
+    & div:nth-child(2) {
+        display: flex;
+        gap: 5px;
+    }
+}

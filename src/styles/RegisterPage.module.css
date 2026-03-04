@@ -1,0 +1,16 @@
+.card {
+    width: 380px;
+}
+
+.form {
+    margin-top: 24px !important;
+}
+
+.submitItem {
+    margin-bottom: 0;
+}
+
+.footer {
+    margin-top: 16px;
+    text-align: center;
+}
